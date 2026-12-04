@@ -8,10 +8,10 @@ local console command reports, and commands sent from Ember. Player chat, joins,
 advancements, and network events still go through Velocity. The backend advertises chat and
 events as unavailable, and it ignores Ember chat so messages are not duplicated.
 
-1. Restart the backend with the new jar and run `bonfire status` in **that backend's console**.
+1. Restart the backend with the new jar and run `ember status` in **that backend's console**.
    It should show `Connection: connected`, an instance ID, and a pairing tag.
 2. In the desired Ember server, add a Game server channel. Find the backend using its pairing
-   tag, start a claim, and run the displayed `bonfire link CODE` in **that backend's console**.
+   tag, start a claim, and run the displayed `ember link CODE` in **that backend's console**.
 3. Set that Game server channel's purpose to **Console**. People with Manage server can read its
    logs and run backend commands there. The Velocity instance can have its own Console channel.
 

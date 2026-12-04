@@ -8,11 +8,11 @@ description: Connects this server to Ember (Velora or a self-hosted Ember instan
 website: https://velora.ikelene.net/chat
 softdepend: [LuckPerms, SuperVanish, PremiumVanish, Essentials]
 commands:
-  bonfire:
-    aliases: [ember]
+  ember:
+    aliases: [bonfire]
     description: Ember Link (status for staff; server/link/unlink/reload from the console)
-    usage: /bonfire <status|server <url>|link <code>|unlink|reload>
+    usage: /ember <status|server <url>|link <code>|unlink|reload>
 permissions:
   bonfire.status:
-    description: Use /bonfire status
+    description: Use /ember status
     default: op

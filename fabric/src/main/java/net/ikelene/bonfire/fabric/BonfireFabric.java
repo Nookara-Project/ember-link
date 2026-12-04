@@ -324,7 +324,7 @@ public final class BonfireFabric implements ModInitializer, Platform, BackendBri
     }
 
     private void registerCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
-        for (String name : new String[] {"bonfire", "ember"}) dispatcher.register(net.minecraft.commands.Commands.literal(name)
+        for (String name : new String[] {"ember", "bonfire"}) dispatcher.register(net.minecraft.commands.Commands.literal(name)
                 .requires(src -> isConsole(src) || net.minecraft.commands.Commands.LEVEL_GAMEMASTERS.check(src.permissions()))
                 .executes(ctx -> runCommand(ctx.getSource(), new String[0]))
                 .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())

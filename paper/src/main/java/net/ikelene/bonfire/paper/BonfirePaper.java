@@ -82,7 +82,7 @@ public final class BonfirePaper extends JavaPlugin implements Platform, BackendB
         core = new BonfireCore(this);
         core.init();
 
-        PluginCommand cmd = getCommand("bonfire");
+        PluginCommand cmd = getCommand("ember");
         if (cmd != null) {
             cmd.setExecutor((sender, command, label, args) -> {
                 core.commands().execute(sender(sender), args);

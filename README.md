@@ -16,13 +16,13 @@ Fabric server); no open ports. Full design: [docs/SPEC.md](docs/SPEC.md); wire p
 Out of the box it connects to Velora. To use a self-hosted [ember-server](https://github.com/Nookara-Project/ember-server) instance, run in the server console:
 
 ```
-bonfire server https://chat.example.com     # any instance URL (http:// for a LAN test box); stored as server= in config.properties
-bonfire server                              # shows where it connects
-bonfire server velora                       # back to Velora
+ember server https://chat.example.com     # any instance URL (http:// for a LAN test box); stored as server= in config.properties
+ember server                              # shows where it connects
+ember server velora                       # back to Velora
 ```
 
 It reconnects to `wss://chat.example.com/game-gateway?v=1`, prints its pairing tag and waits until an admin picks it
-under **Connected game servers** (or links it with `bonfire link XXXX-XXXX`). Behind Velocity, run the command on the
+under **Connected game servers** (or links it with `ember link XXXX-XXXX`). Behind Velocity, run the command on the
 proxy and on each backend (backends connect on their own for their console; they warn when they point somewhere else
 than the proxy).
 

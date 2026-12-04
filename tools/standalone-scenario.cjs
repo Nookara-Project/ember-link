@@ -36,7 +36,7 @@ function rcon(cmd) {
   await sleep(1500);
   tmux('bfmock', 'exec list');
   await sleep(1000);
-  tmux('bfmock', 'exec bonfire status');
+  tmux('bfmock', 'exec ember status');
   await sleep(1000);
   log('rcon says:', JSON.stringify(await rcon('list')));
   await sleep(500);

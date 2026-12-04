@@ -71,7 +71,7 @@ public final class BackendBridge {
         if (stripQuery(mine).equalsIgnoreCase(stripQuery(proxyGateway))) return;
         warnedGateway = proxyGateway;
         core.log().warn("[Ember Link] The Velocity proxy connects to " + stripQuery(proxyGateway) + " but this backend connects to "
-                + stripQuery(mine) + ". Run `bonfire server <url>` here with the proxy's Ember address.");
+                + stripQuery(mine) + ". Run `ember server <url>` here with the proxy's Ember address.");
     }
 
     private static String stripQuery(String u) {

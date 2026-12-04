@@ -243,4 +243,13 @@ class CoreTest {
         s.note(id, "https://evil.example/texture/0a1b2c3d4e5f60718293a4b5c6d7e8f9");
         assertNull(s.of(id));
     }
+
+    @Test
+    void linkCodesAreHidden() {
+        assertEquals("ember link [code]", BonfireCore.hideLinkCode("ember link 7KQ2-M9XA"));
+        assertEquals("bonfire link [code]", BonfireCore.hideLinkCode("bonfire link 7KQ2-M9XA"));
+        assertEquals("bonfirelink:Ember  link [code]", BonfireCore.hideLinkCode("bonfirelink:Ember  link 7KQ2-M9XA"));
+        assertEquals("ember status", BonfireCore.hideLinkCode("ember status"));
+        assertEquals("say ember link abc", BonfireCore.hideLinkCode("say ember link abc"));
+    }
 }

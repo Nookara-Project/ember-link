@@ -5,7 +5,7 @@ Status: implemented in 0.1.0, with the 0.1.1 backend-console amendment below.
 ## 0.1.1 backend-console amendment
 
 This amendment supersedes the earlier statements that proxied backends never open a gateway
-socket or cannot run `bonfire link`. A proxied Paper/Fabric backend now opens its own authenticated
+socket or cannot run `ember link`. A proxied Paper/Fabric backend now opens its own authenticated
 gateway connection for its status and console only. It has a separate identity and is linked from
 its own console as another instance in the same Ember server. Its identify features advertise
 `chat:false` and `events:false`; it does not send direct player chat or events or display Ember
@@ -13,7 +13,7 @@ chat. Those still pass through Velocity and `bonfire:events` plugin messages. Ve
 `bonfire:hello` remains player-connection based and is independent of the direct console socket.
 The gateway protocol and plugin-message format did not change. See `BACKEND-CONSOLES.md`.
 
-Product name: **Ember Link**. That is the name of the plugin/mod family and of the in-game command `/bonfire`.
+Product name: **Ember Link**. That is the name of the plugin/mod family and of the in-game command `/ember`.
 The Ember channel type is **"Game server"** (internal type id `game`).
 
 Two sides talk to each other:
@@ -100,7 +100,7 @@ Listed only when **all** hold:
    - When the linked instance differs from the clicked hint, the UI says "Linked <name>, which is the server whose console ran the code".
 3. Code format: 8 Crockford-base32 characters shown as `XXXX-XXXX`, about 40 bits of entropy.
    - It is single use and expires after **10 minutes**. V keeps it in memory only, as `Map(codeNormalized -> {sid, userId, cid, hintIid, exp})`, so it is lost on restart.
-4. Displayed command: `bonfire link XXXX-XXXX`, with a copy button and a countdown. The note under it reads: "Run this in the server console (or RCON). It won't work from in-game chat."
+4. Displayed command: `ember link XXXX-XXXX`, with a copy button and a countdown. The note under it reads: "Run this in the server console (or RCON). It won't work from in-game chat."
 5. Console-only enforcement (J):
    - Paper/Spigot: sender `instanceof ConsoleCommandSender` or `RemoteConsoleCommandSender`.
    - Fabric: `source.getEntity() == null`, `!source.isPlayer()`, and the source has owner permission (level 4). This excludes command blocks (level 2) and functions.
@@ -124,8 +124,8 @@ Listed only when **all** hold:
 - **From Ember:** Server settings > Game servers > Unlink (Manage server). V deletes `game_links`, then for every `game` channel using that `iid` it sets `config.instance = null` and `config.purpose = null`. Those channels become "setup needed", so only admins see them.
   - V sends `unlinked {by:'bonfire', username}` to the session if connected. J prints it and keeps running as unclaimed.
   - V posts a system line in each affected chat-purpose channel *before* clearing: "This Minecraft server was unlinked by @user."
-- **From the console:** `bonfire unlink` prints "Run `bonfire unlink confirm` within 30 s to unlink from <Ember server>". On confirm, J sends `unlink {}`, and V does the same as above with `by:'console'`.
-- **Revocation of the identity:** unlinking frees the instance (it can be claimed again with a new code). `bonfire unlink confirm --new-identity` (console) also deletes `identity.properties` and reconnects with a fresh keypair. The old row stays unclaimed and is purged after 30 days unseen.
+- **From the console:** `ember unlink` prints "Run `ember unlink confirm` within 30 s to unlink from <Ember server>". On confirm, J sends `unlink {}`, and V does the same as above with `by:'console'`.
+- **Revocation of the identity:** unlinking frees the instance (it can be claimed again with a new code). `ember unlink confirm --new-identity` (console) also deletes `identity.properties` and reconnects with a fresh keypair. The old row stays unclaimed and is purged after 30 days unseen.
 - **Site ban:** `game_instances.banned = 1`, set by hand/SQL for now. Effects: close 4004, never listed, can't be claimed.
 - **Ember server deleted:** FK cascade removes `game_links`. On the next `ready` the instance is unclaimed again.
 
@@ -236,9 +236,9 @@ A missed `heartbeat_ack` for 2 intervals means J closes and reconnects.
 // sent even when console_stream is off, so the audit log is complete; source: console | rcon
 {"op":"console.command","d":{"t":1760190000000,"source":"console","by":"CONSOLE","command":"whitelist add Steve"}}
 // rcon example: {"source":"rcon","by":"RCON 203.0.113.0","command":"list"}  (address only when console.redact-ips=false; else "RCON")
-// link (from `bonfire link <code>`); reply = link_result with same id
+// link (from `ember link <code>`); reply = link_result with same id
 {"op":"link","id":5,"d":{"code":"7KQ2M9XA"}}
-// unlink (from `bonfire unlink confirm`)
+// unlink (from `ember unlink confirm`)
 {"op":"unlink","d":{}}
 ```
 
@@ -387,7 +387,7 @@ Core classes:
 - `Config`, `Identity`, `GatewayClient`, `Protocol` (records for each op)
 - `Segments`
 - `ConsoleCapture` (Log4j2 appender)
-- `Commands` (shared text and logic for `/bonfire ...`)
+- `Commands` (shared text and logic for `/ember ...`)
 - `EventBus`: platform calls `onChat(uuid, name, text, server)`, `onJoin`, `onLeave`, `onDeath(uuid, name, text, server)`, `onAdvancement(...)`, `onSwitch`, `onServerStart`, `onServerStop`, `onBackendUp/Down`
 
 **Threading:**
@@ -442,16 +442,16 @@ proxy.server-names=
 - `&` codes are translated by core.
 - `{message}` is the segments rendered as components, not text, so a player can't inject formatting.
 
-### 6.4 Commands (`/bonfire`)
+### 6.4 Commands (`/ember`)
 
 | Command | Who | What |
 |---|---|---|
-| `bonfire link <code>` | console only | sends `link`, prints the `link_result` |
-| `bonfire unlink` / `bonfire unlink confirm [--new-identity]` | console only | 2.5 |
-| `bonfire status` | console, or players with permission `bonfire.status` / op level 2 | connection state, linked server name, iid, pairing tag, mode, last error, relay/console flags |
-| `bonfire reload` | console only | reload config.properties and reconnect |
+| `ember link <code>` | console only | sends `link`, prints the `link_result` |
+| `ember unlink` / `ember unlink confirm [--new-identity]` | console only | 2.5 |
+| `ember status` | console, or players with permission `bonfire.status` / op level 2 | connection state, linked server name, iid, pairing tag, mode, last error, relay/console flags |
+| `ember reload` | console only | reload config.properties and reconnect |
 
-- On Velocity the command is a proxy command (`/bonfire` on the proxy). Backends in proxied mode register only `bonfire status`, and it says "Proxied: events go through the proxy".
+- On Velocity the command is a proxy command (`/ember` on the proxy). Backends in proxied mode register only `ember status`, and it says "Proxied: events go through the proxy".
 - **Startup console banner** when not linked: `[Ember Link] Not linked yet. In Ember, add a "Game server" channel and pick this server. Pairing tag: K7Q-2M9`.
 - When linked: `[Ember Link] Linked to <server name>.`
 
@@ -532,7 +532,7 @@ Rules:
     - Paper: proxied if `config/paper-global.yml` has `proxies.velocity.enabled: true` or `spigot.yml` has `settings.bungeecord: true`.
     - Fabric: proxied if FabricProxy-Lite is loaded.
     - Otherwise standalone.
-  - `bonfire:hello` never changes the mode. It only sets "proxy confirmed" (shown in `bonfire status`). If a proxied backend has had players online for 5 min without a hello, it logs a warning once ("Is Ember Link installed on the proxy?").
+  - `bonfire:hello` never changes the mode. It only sets "proxy confirmed" (shown in `ember status`). If a proxied backend has had players online for 5 min without a hello, it logs a warning once ("Is Ember Link installed on the proxy?").
   - A proxied backend sends events only after a hello has been seen on that player's connection. This avoids leaking the channel to clients when the proxy plugin is missing.
 - Fabric registration: `PayloadTypeRegistry.playS2C().register(EventsPayload.TYPE, codec)` for `bonfire:events` and `PayloadTypeRegistry.playC2S().register(HelloPayload.TYPE, codec)` for `bonfire:hello`. Send with `ServerPlayNetworking.send(player, payload)`, receive with `ServerPlayNetworking.registerGlobalReceiver`. The codec is a string field (`ByteBufCodecs.STRING_UTF8`) holding the JSON.
 - Paper: `getServer().getMessenger().registerOutgoingPluginChannel(this, "bonfire:events")` and `registerIncomingPluginChannel(this, "bonfire:hello", listener)`. Velocity reads with `event.getData()` and writes with `ServerConnection.sendPluginMessage`.

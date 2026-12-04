@@ -65,14 +65,14 @@ public final class Commands {
                 s.send("Ember Link config reloaded" + (proxied ? "." : ", reconnecting."));
                 return;
             default:
-                s.send(s.isConsole() ? "Usage: bonfire <status|server <url>|link <code>|unlink|reload>" : "Usage: /bonfire status");
+                s.send(s.isConsole() ? "Usage: ember <status|server <url>|link <code>|unlink|reload>" : "Usage: /ember status");
         }
     }
 
     private void server(Sender s, String[] args) {
         if (args.length < 2) {
             s.send("Ember server: " + core.config().serverLabel());
-            s.send("Usage: bonfire server <https://your.instance>   (or `bonfire server velora` to go back to Velora)");
+            s.send("Usage: ember server <https://your.instance>   (or `ember server velora` to go back to Velora)");
             return;
         }
         String value = args[1];
@@ -81,7 +81,7 @@ public final class Commands {
         try {
             base = core.switchServer(value);
         } catch (IllegalArgumentException e) {
-            s.send("That doesn't look like an Ember address (" + e.getMessage() + "). Example: bonfire server https://chat.example.com");
+            s.send("That doesn't look like an Ember address (" + e.getMessage() + "). Example: ember server https://chat.example.com");
             return;
         } catch (java.io.IOException e) {
             s.send("Could not save " + Config.FILE + ": " + e.getMessage());
@@ -90,7 +90,7 @@ public final class Commands {
         s.send("[Ember Link] Now connecting to " + core.config().serverLabel() + ". Pairing tag: " + core.pairingTag());
         if (base != null) {
             s.send("In Ember, open Server settings > Connected game servers and pick this server (or add a \"Game server\" channel),"
-                    + " or make a link code there and run `bonfire link <code>`.");
+                    + " or make a link code there and run `ember link <code>`.");
         }
         if (core.platform().mode() == Mode.PROXIED) {
             s.send("This is a proxied backend: run the same command on the Velocity proxy too.");
@@ -99,7 +99,7 @@ public final class Commands {
 
     private void link(Sender s, String[] args) {
         if (args.length < 2) {
-            s.send("Usage: bonfire link <code>   (get the code in Ember: add a \"Game server\" channel and pick this server)");
+            s.send("Usage: ember link <code>   (get the code in Ember: add a \"Game server\" channel and pick this server)");
             return;
         }
         String code = Identity.normalizeClaimCode(args[1]);
@@ -130,7 +130,7 @@ public final class Commands {
             case "expired": msg = "That code has expired. Get a new one in Ember."; break;
             case "already_linked": {
                 String name = BonfireCore.str(r, "server_name");
-                msg = "This server is already linked" + (name != null ? " to " + name : " to an Ember server") + ". Run `bonfire unlink` first.";
+                msg = "This server is already linked" + (name != null ? " to " + name : " to an Ember server") + ". Run `ember unlink` first.";
                 break;
             }
             case "rate_limited": msg = "Too many link attempts. Wait a few minutes and try again."; break;
@@ -150,17 +150,17 @@ public final class Commands {
             if (l == null) {
                 s.send(core.gatewayReady() ? "This server isn't linked to an Ember server." : "Not connected to Ember, so the link state is unknown. Try again once connected.");
                 if (!core.gatewayReady()) return;
-                s.send("To start over with a brand new identity anyway, run `bonfire unlink confirm --new-identity` within 30 s.");
+                s.send("To start over with a brand new identity anyway, run `ember unlink confirm --new-identity` within 30 s.");
                 unlinkPendingUntil = System.currentTimeMillis() + 30_000;
                 return;
             }
             unlinkPendingUntil = System.currentTimeMillis() + 30_000;
-            s.send("Run `bonfire unlink confirm` within 30 s to unlink from " + BonfireCore.str(l, "server_name")
+            s.send("Run `ember unlink confirm` within 30 s to unlink from " + BonfireCore.str(l, "server_name")
                     + ". Add --new-identity to also throw away this server's identity.");
             return;
         }
         if (System.currentTimeMillis() > unlinkPendingUntil) {
-            s.send("Run `bonfire unlink` first, then `bonfire unlink confirm` within 30 s.");
+            s.send("Run `ember unlink` first, then `ember unlink confirm` within 30 s.");
             return;
         }
         unlinkPendingUntil = 0;

@@ -65,12 +65,12 @@ async function until(fn, ms = 15000, what = '') { const t = Date.now(); for (;;)
     ok(true, 'Ember chat reaches Minecraft');
     send('status');
     await until(() => /CMD Ember: localhost:\d+/.test(out) && /CMD Linked: Craft/.test(out), 5000, 'status');
-    ok(true, '`bonfire status` shows the instance and the link');
+    ok(true, '`ember status` shows the instance and the link');
     const cfg = fs.readFileSync(path.join(mcDir, 'config.properties'), 'utf8');
     ok(/^server=http:\/\/localhost:\d+$/m.test(cfg), 'server= saved in config.properties');
     send('server velora');
     await until(() => /Now connecting to Velora/.test(out), 5000, 'reset');
-    ok(/^server=$/m.test(fs.readFileSync(path.join(mcDir, 'config.properties'), 'utf8')), '`bonfire server velora` resets');
+    ok(/^server=$/m.test(fs.readFileSync(path.join(mcDir, 'config.properties'), 'utf8')), '`ember server velora` resets');
     send('server ftp://nope');
     await until(() => /doesn't look like an Ember address/.test(out), 5000, 'bad url');
     ok(true, 'bad URLs are refused');

@@ -20,7 +20,7 @@ public final class Config {
             "# Ember Link - connects this server to an Ember server (on Velora, or a self-hosted Ember instance).",
             "# This file is safe to share. The server's identity lives in identity.properties (keep that one private).",
             "# The Ember instance to connect to, e.g. https://chat.example.com. Empty = Velora (velora.ikelene.net).",
-            "# Easiest to set with `bonfire server <url>` in the console.",
+            "# Easiest to set with `ember server <url>` in the console.",
             "server=",
             "# Advanced: full gateway URL, only used when server= is empty.",
             "gateway-url=wss://velora.ikelene.net/chat/game-gateway",
@@ -94,7 +94,7 @@ public final class Config {
             gatewayFor(get("server"));
         } catch (IllegalArgumentException e) {
             log.error("[Ember Link] server=" + get("server") + " in " + f + " is not usable: " + e.getMessage()
-                    + ". Fix it or run `bonfire server <url>`.");
+                    + ". Fix it or run `ember server <url>`.");
         }
         excludedServers = new HashSet<>();
         for (String s : list("proxy.excluded-servers")) excludedServers.add(s.toLowerCase(Locale.ROOT));
@@ -223,7 +223,7 @@ public final class Config {
             int at = 0;
             while (at < lines.size() && lines.get(at).trim().startsWith("#")) at++;
             lines.add(at, "server=" + base);
-            lines.add(at, "# The Ember instance to connect to (set with `bonfire server <url>`). Empty = Velora.");
+            lines.add(at, "# The Ember instance to connect to (set with `ember server <url>`). Empty = Velora.");
         }
         Path tmp = dir.resolve(FILE + ".tmp");
         Files.writeString(tmp, String.join("\n", lines) + "\n", StandardCharsets.UTF_8);

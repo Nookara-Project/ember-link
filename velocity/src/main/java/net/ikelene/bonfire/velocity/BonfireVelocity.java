@@ -135,7 +135,7 @@ public final class BonfireVelocity implements Platform {
         helloBytes = buildHello();
 
         proxy.getChannelRegistrar().register(EVENTS, HELLO);
-        proxy.getCommandManager().register(proxy.getCommandManager().metaBuilder("bonfire").aliases("ember").plugin(this).build(), new BonfireCommand());
+        proxy.getCommandManager().register(proxy.getCommandManager().metaBuilder("ember").aliases("bonfire").plugin(this).build(), new BonfireCommand());
         proxy.getScheduler().buildTask(this, this::pingBackends).delay(5, TimeUnit.SECONDS).repeat(30, TimeUnit.SECONDS).schedule();
 
         if (proxy.getPluginManager().getPlugin("simpleproxychat").isPresent()) {

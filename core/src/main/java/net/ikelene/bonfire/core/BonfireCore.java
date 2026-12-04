@@ -312,7 +312,7 @@ public final class BonfireCore {
                 log().info("[Ember Link] Not linked yet. In Ember, add a \"Game server\" channel and pick this " + what + ".");
             } else {
                 log().info("[Ember Link] Waiting for an admin to pick this " + what + " under Connected game servers"
-                        + " (or add a \"Game server\" channel), or run `bonfire link <code>`.");
+                        + " (or add a \"Game server\" channel), or run `ember link <code>`.");
             }
         } else {
             log().info("[Ember Link] Linked to " + str(l, "server_name") + " on " + config.serverLabel() + ".");
@@ -496,13 +496,16 @@ public final class BonfireCore {
         return a;
     }
 
+    static String hideLinkCode(String cmd) {
+        return cmd.replaceFirst("(?is)^((?:[a-z0-9_.-]+:)?(?:ember|bonfire)\\s+link\\s+)\\S.*$", "$1[code]");
+    }
+
     public void localCommand(String source, String by, String command) {
         if (gateway == null || !config.reportLocalCommands() || command == null) return;
         String cmd = command.startsWith("/") ? command.substring(1) : command;
         cmd = cmd.trim();
         if (cmd.isEmpty()) return;
-        String low = cmd.toLowerCase(java.util.Locale.ROOT);
-        if (low.startsWith("bonfire link ") || low.startsWith("bonfire:bonfire link ")) cmd = cmd.substring(0, low.indexOf("link ") + 5) + "[code]";
+        cmd = hideLinkCode(cmd);
         JsonObject d = new JsonObject();
         d.addProperty("t", System.currentTimeMillis());
         d.addProperty("source", source);
