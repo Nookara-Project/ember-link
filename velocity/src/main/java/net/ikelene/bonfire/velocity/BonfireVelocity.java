@@ -123,7 +123,7 @@ public final class BonfireVelocity implements Platform {
             }
 
             private String strip(String m) {
-                return m.startsWith("[Ember Link] ") ? m.substring(15) : m;
+                return m.startsWith("[Ember Link] ") ? m.substring("[Ember Link] ".length()) : m;
             }
         };
         this.core = new BonfireCore(this);
