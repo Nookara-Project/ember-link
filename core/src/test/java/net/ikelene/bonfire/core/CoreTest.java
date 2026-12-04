@@ -111,7 +111,7 @@ class CoreTest {
         Segment evil = new Segment("click");
         evil.link = "javascript:alert(1)";
         m.segments = List.of(a, b, c, evil);
-        List<List<Segment>> lines = ChatFormatter.format("&8[&6Bonfire&8] &f{name}&7: &f{message}", m);
+        List<List<Segment>> lines = ChatFormatter.format("&8[&6Ember&8] &f{name}&7: &f{message}", m);
         assertEquals(1, lines.size());
         String plain = Segments.plain(lines.get(0));
         assertEquals("[Ember] Ikelene: hey red @Nat[image]click", plain);

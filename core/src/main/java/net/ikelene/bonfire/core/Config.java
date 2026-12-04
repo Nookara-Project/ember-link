@@ -34,7 +34,7 @@ public final class Config {
             "chat.enabled=true",
             "chat.use-luckperms-prefix=true",
             "# Format of Ember messages in game. {name} {message} {channel}",
-            "chat.format=&8[&6Bonfire&8] &f{name}&7: &f{message}",
+            "chat.format=&8[&6Ember&8] &f{name}&7: &f{message}",
             "events.enabled=true",
             "console.enabled=true",
             "console.exec-enabled=true",
