@@ -72,14 +72,13 @@ public final class Commands {
     private void server(Sender s, String[] args) {
         if (args.length < 2) {
             s.send("Ember server: " + core.config().serverLabel());
-            s.send("Usage: ember server <https://your.instance>   (or `ember server velora` to go back to Velora)");
+            s.send("Usage: ember server <https://your.instance>   (or `ember server nookara` for chat.nookara.cc)");
             return;
         }
         String value = args[1];
-        if (value.equalsIgnoreCase("reset")) value = "velora";
-        String base;
+        if (value.equalsIgnoreCase("reset")) value = "nookara";
         try {
-            base = core.switchServer(value);
+            core.switchServer(value);
         } catch (IllegalArgumentException e) {
             s.send("That doesn't look like an Ember address (" + e.getMessage() + "). Example: ember server https://chat.example.com");
             return;
@@ -88,10 +87,7 @@ public final class Commands {
             return;
         }
         s.send("[Ember Link] Now connecting to " + core.config().serverLabel() + ". Pairing tag: " + core.pairingTag());
-        if (base != null) {
-            s.send("In Ember, open Server settings > Connected game servers and pick this server (or add a \"Game server\" channel),"
-                    + " or make a link code there and run `ember link <code>`.");
-        }
+        s.send("In Ember, make a channel of the type Dynamic and pick this server there, or make a link code there and run `ember link <code>`.");
         if (core.platform().mode() == Mode.PROXIED) {
             s.send("This is a proxied backend: run the same command on the Velocity proxy too.");
         }
@@ -99,7 +95,7 @@ public final class Commands {
 
     private void link(Sender s, String[] args) {
         if (args.length < 2) {
-            s.send("Usage: ember link <code>   (get the code in Ember: add a \"Game server\" channel and pick this server)");
+            s.send("Usage: ember link <code>   (get the code in Ember: make a channel of the type Dynamic, it is at the bottom there)");
             return;
         }
         String code = Identity.normalizeClaimCode(args[1]);
@@ -135,7 +131,7 @@ public final class Commands {
             }
             case "rate_limited": msg = "Too many link attempts. Wait a few minutes and try again."; break;
             case "not_allowed": msg = "The person who made this code can no longer manage that Ember server."; break;
-            case "too_many_instances": msg = "That Ember server already has the maximum number of linked game servers (10)."; break;
+            case "too_many_instances": msg = "That Ember server already has the maximum number of linked plugins (25)."; break;
             default: msg = "Linking failed" + (err != null ? " (" + err + ")" : "") + ".";
         }
         out.accept("[Ember Link] " + msg);

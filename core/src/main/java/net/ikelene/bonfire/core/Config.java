@@ -17,13 +17,13 @@ public final class Config {
     public static final String FILE = "config.properties";
 
     private static final String TEMPLATE = String.join("\n",
-            "# Ember Link - connects this server to an Ember server (on Velora, or a self-hosted Ember instance).",
+            "# Ember Link - connects this server to an Ember server (Nookara's, or your own).",
             "# This file is safe to share. The server's identity lives in identity.properties (keep that one private).",
-            "# The Ember instance to connect to, e.g. https://chat.example.com. Empty = Velora (velora.ikelene.net).",
+            "# The Ember instance to connect to, e.g. https://chat.example.com. Empty = chat.nookara.cc.",
             "# Easiest to set with `ember server <url>` in the console.",
             "server=",
             "# Advanced: full gateway URL, only used when server= is empty.",
-            "gateway-url=wss://velora.ikelene.net/chat/game-gateway",
+            "gateway-url=",
             "# auto | standalone | proxied   (proxy = Velocity, always)",
             "mode=auto",
             "# public  = shows in Ember's global \"Searching for servers\" list (MOTD, icon, version, player count only)",
@@ -129,23 +129,14 @@ public final class Config {
     public String gatewayUrl() {
         String u = gatewayFor(get("server"));
         if (u == null) u = get("gateway-url");
-        if (u.isEmpty()) u = VELORA_GATEWAY;
-        if (!u.contains("?")) u = u + "?v=1";
-        else if (!u.contains("v=")) u = u + "&v=1";
-        return u;
+        if (u.isEmpty() || u.startsWith(OLD_DEFAULT)) u = DEFAULT_GATEWAY;
+        u = u.replaceFirst("[?].*$", "").replaceFirst("/game-gateway$", "/plugin-gateway"); // (what it was before 0.3)
+        return u + "?v=2";
     }
 
     public String server() {
         String g = gatewayFor(get("server"));
         return g == null ? null : baseOf(g);
-    }
-
-    public boolean selfHosted() {
-        try {
-            return server() != null;
-        } catch (IllegalArgumentException e) {
-            return true;
-        }
     }
 
     public String serverLabel() {
@@ -157,16 +148,17 @@ public final class Config {
         }
         if (s != null) return s.replaceFirst("^https?://", "");
         String g = get("gateway-url");
-        if (g.isEmpty() || g.startsWith(VELORA_GATEWAY)) return "Velora (velora.ikelene.net)";
+        if (g.isEmpty() || g.startsWith(OLD_DEFAULT)) return "chat.nookara.cc";
         return g;
     }
 
-    public static final String VELORA_GATEWAY = "wss://velora.ikelene.net/chat/game-gateway";
+    public static final String DEFAULT_GATEWAY = "wss://chat.nookara.cc/plugin-gateway";
+    private static final String OLD_DEFAULT = "wss://velora.ikelene.net/chat/game-gateway";
 
     public static String gatewayFor(String server) {
         if (server == null) return null;
         String s = server.trim();
-        if (s.isEmpty() || s.equalsIgnoreCase("velora") || s.equalsIgnoreCase("default")) return null;
+        if (s.isEmpty() || s.equalsIgnoreCase("nookara") || s.equalsIgnoreCase("velora") || s.equalsIgnoreCase("default")) return null;
         if (!s.matches("(?i)^[a-z][a-z0-9+.-]*://.*")) s = "https://" + s;
         java.net.URI u;
         try {
@@ -187,17 +179,17 @@ public final class Config {
             throw new IllegalArgumentException("leave out ?query, #fragment and user:password@");
         }
         host = host.toLowerCase(Locale.ROOT);
-        if (host.equals("velora.ikelene.net")) return null;
+        if (host.equals("velora.ikelene.net") || host.equals("chat.nookara.cc")) return null;
         String path = u.getRawPath() == null ? "" : u.getRawPath();
         while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
-        if (path.endsWith("/game-gateway")) path = path.substring(0, path.length() - "/game-gateway".length());
+        path = path.replaceFirst("/(game|plugin)-gateway$", "");
         String port = u.getPort() == -1 ? "" : ":" + u.getPort();
-        return ws + "://" + host + port + path + "/game-gateway";
+        return ws + "://" + host + port + path + "/plugin-gateway";
     }
 
     static String baseOf(String gateway) {
         String b = gateway.replaceFirst("^wss://", "https://").replaceFirst("^ws://", "http://");
-        return b.substring(0, b.length() - "/game-gateway".length());
+        return b.substring(0, b.length() - "/plugin-gateway".length());
     }
 
     public String saveServer(Path dir, String value, Log log) throws IOException {
@@ -223,7 +215,7 @@ public final class Config {
             int at = 0;
             while (at < lines.size() && lines.get(at).trim().startsWith("#")) at++;
             lines.add(at, "server=" + base);
-            lines.add(at, "# The Ember instance to connect to (set with `ember server <url>`). Empty = Velora.");
+            lines.add(at, "# The Ember instance to connect to (set with `ember server <url>`). Empty = chat.nookara.cc.");
         }
         Path tmp = dir.resolve(FILE + ".tmp");
         Files.writeString(tmp, String.join("\n", lines) + "\n", StandardCharsets.UTF_8);

@@ -1,5 +1,7 @@
 # Consoles for servers behind Velocity (Ember Link 0.1.1)
 
+> Since 0.3 a backend's console is a **Dynamic** channel with the purpose "Console" (pick the backend in the channel). The rest works as below.
+
 Install Ember Link 0.1.1 on each Paper or Fabric backend whose console you want in Ember.
 It is compatible with the 0.1.0 Velocity plugin: the proxy plugin-message protocol did not change.
 

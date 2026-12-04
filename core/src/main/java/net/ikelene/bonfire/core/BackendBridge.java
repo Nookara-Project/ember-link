@@ -68,15 +68,15 @@ public final class BackendBridge {
         } catch (IllegalArgumentException e) {
             return;
         }
-        if (stripQuery(mine).equalsIgnoreCase(stripQuery(proxyGateway))) return;
+        if (where(mine).equalsIgnoreCase(where(proxyGateway))) return;
         warnedGateway = proxyGateway;
-        core.log().warn("[Ember Link] The Velocity proxy connects to " + stripQuery(proxyGateway) + " but this backend connects to "
-                + stripQuery(mine) + ". Run `ember server <url>` here with the proxy's Ember address.");
+        core.log().warn("[Ember Link] The Velocity proxy connects to " + where(proxyGateway) + " but this backend connects to "
+                + where(mine) + ". Run `ember server <url>` here with the proxy's Ember address.");
     }
 
-    private static String stripQuery(String u) {
-        int q = u.indexOf('?');
-        return q < 0 ? u : u.substring(0, q);
+    /** The Ember server in a gateway URL (the proxy can have an older version, with another path). */
+    private static String where(String u) {
+        return u.replaceFirst("[?].*$", "").replaceFirst("/(game|plugin)-gateway$", "").replaceFirst("^ws", "http");
     }
 
     public void onQuit(UUID uuid) {

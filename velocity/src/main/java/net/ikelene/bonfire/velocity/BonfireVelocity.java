@@ -57,8 +57,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 @Plugin(id = "bonfire-link", name = "Ember Link", version = BuildInfo.VERSION,
-        description = "Connects this Velocity network to Ember (Velora or a self-hosted Ember instance).",
-        url = "https://velora.ikelene.net/chat", authors = {"Ikelene"},
+        description = "Connects this Velocity network to Ember.",
+        url = "https://ember.nookara.cc", authors = {"Ikelene"},
         dependencies = {@Dependency(id = "luckperms", optional = true), @Dependency(id = "floodgate", optional = true)})
 public final class BonfireVelocity implements Platform {
     static final MinecraftChannelIdentifier EVENTS = MinecraftChannelIdentifier.create("bonfire", "events");

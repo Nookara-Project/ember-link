@@ -1,5 +1,7 @@
 package net.ikelene.bonfire.core;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -7,6 +9,7 @@ import com.google.gson.JsonParser;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -14,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,9 +33,14 @@ import java.util.function.Consumer;
 public final class GatewayClient {
     public static final int MAX_FRAME = 64 * 1024;
     private static final int QUEUE_CAP = 500;
-    private static final int COMMAND_CAP = 200;
+    private static final int AUDIT_CAP = 200;
     private static final long STALE_MS = 120_000;
     private static final long[] BACKOFF_S = {1, 2, 4, 8, 16, 32, 60};
+
+    /** (a null means something to Ember: "view": null closes a page) */
+    private static final Gson WIRE = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
+    /** What waits for a connection. The rest is made again when there is one (views), or too late by then (answers, log lines). */
+    private static final Set<String> KEPT = Set.of("message.send", "audit", "channel.state", "link", "unlink");
 
     private static final class Frame {
         final String op;
@@ -66,6 +75,7 @@ public final class GatewayClient {
     private volatile long lastAckAt;
     private volatile String lastError = "";
     private volatile long connectedSince;
+    private volatile boolean saidFailed;
     private int attempt;
     private long hbSeq;
     private ScheduledFuture<?> hbTask;
@@ -121,7 +131,9 @@ public final class GatewayClient {
                         if (ex != null) {
                             Throwable c = ex.getCause() != null ? ex.getCause() : ex;
                             lastError = "connect failed: " + c.getClass().getSimpleName() + (c.getMessage() != null ? " " + c.getMessage() : "");
-                            if (gen == generation) scheduleReconnect(1006);
+                            if (gen != generation) return; // (it was told to go elsewhere)
+                            sayOnce(c);
+                            scheduleReconnect(1006);
                             return;
                         }
                         if (gen != generation || stopped) {
@@ -129,6 +141,7 @@ public final class GatewayClient {
                             return;
                         }
                         ws = w;
+                        saidFailed = false;
                     });
         } catch (Exception e) {
             connecting = false;
@@ -138,7 +151,17 @@ public final class GatewayClient {
         }
     }
 
+    /** The first failed try says why, the ones after it are quiet. */
+    private void sayOnce(Throwable c) {
+        if (saidFailed || stopped) return;
+        saidFailed = true;
+        boolean old = c instanceof WebSocketHandshakeException && ((WebSocketHandshakeException) c).getResponse().statusCode() != 502;
+        core.log().warn("[Ember Link] Could not connect to " + core.config().serverLabel() + " (" + (old ? "HTTP " + ((WebSocketHandshakeException) c).getResponse().statusCode() : c.getMessage() == null ? c.getClass().getSimpleName() : c.getMessage())
+                + "). Trying again by itself." + (old ? " If that Ember server is older than this plugin (no Dynamic channels), it needs an update first, or use Ember Link 0.2.1." : ""));
+    }
+
     public void reconnectNow() {
+        saidFailed = false;
         WebSocket w = ws;
         generation++;
         teardown();
@@ -216,6 +239,10 @@ public final class GatewayClient {
                 core.log().error("[Ember Link] This server is banned from Ember (4004). Retrying in 6 hours.");
                 delayMs = TimeUnit.HOURS.toMillis(6);
                 break;
+            case 4006:
+                core.log().error("[Ember Link] Another server connected with the same identity (4006). If you copied this server's folder, delete identity.properties in the copy and restart it. Retrying in 10 minutes.");
+                delayMs = TimeUnit.MINUTES.toMillis(10);
+                break;
             case 4007:
                 core.log().error("[Ember Link] Ember no longer supports this version of the gateway protocol. Please update Ember Link. Retrying in 6 hours.");
                 delayMs = TimeUnit.HOURS.toMillis(6);
@@ -245,7 +272,7 @@ public final class GatewayClient {
         o.addProperty("op", op);
         o.add("d", d == null ? new JsonObject() : d);
         if (id != null) o.addProperty("id", id);
-        return BonfireCore.GSON.toJson(o);
+        return WIRE.toJson(o);
     }
 
     public void send(String op, JsonObject d) {
@@ -273,21 +300,13 @@ public final class GatewayClient {
     }
 
     private void addPending(Frame f) {
-        if (f.op.equals("heartbeat") || f.op.equals("identify") || f.op.equals("console.log")) return;
-        if (f.op.equals("status")) {
-            pending.removeIf(p -> p.op.equals("status"));
-        }
-        if (f.op.equals("console.command")) {
+        if (!KEPT.contains(f.op)) return;
+        if (f.op.equals("audit")) {
             int n = 0;
-            for (Frame p : pending) if (p.op.equals("console.command")) n++;
-            if (n >= COMMAND_CAP) removeFirst("console.command");
+            for (Frame p : pending) if (p.op.equals("audit")) n++;
+            if (n >= AUDIT_CAP) removeFirst("audit");
         }
-        while (pending.size() >= QUEUE_CAP) {
-            if (removeFirst("console.log")) continue;
-            if (removeFirst("status")) continue;
-            if (removeFirst("chat") || removeFirst("event")) continue;
-            if (removeFirst("console.command") || removeFirst("console.result") || removeFirst("icon")) continue;
-            break;
+        while (pending.size() >= QUEUE_CAP && (removeFirst("message.send") || removeFirst("audit"))) {
         }
         pending.addLast(f);
     }
@@ -308,8 +327,7 @@ public final class GatewayClient {
         long now = System.currentTimeMillis();
         synchronized (lock) {
             for (Frame f : pending) {
-                if (f.op.equals("status")) continue;
-                if ((f.op.equals("chat") || f.op.equals("event")) && now - f.createdAt > STALE_MS) continue;
+                if (f.op.equals("message.send") && now - f.createdAt > STALE_MS) continue;
                 out.add(f);
             }
             pending.clear();
@@ -444,14 +462,20 @@ public final class GatewayClient {
             case "heartbeat_ack":
                 lastAckAt = System.currentTimeMillis();
                 break;
-            case "config":
-                core.onConfig(d);
+            case "channel.attached":
+                core.channels().attached(d);
                 break;
-            case "chat":
+            case "channel.updated":
+                core.channels().updated(d);
+                break;
+            case "channel.detached":
+                core.channels().detached(d);
+                break;
+            case "action":
+                core.channels().action(d);
+                break;
+            case "message":
                 core.onBonfireChat(d);
-                break;
-            case "console.exec":
-                core.onConsoleExec(d);
                 break;
             case "link_result": {
                 int id = o.has("id") && o.get("id").isJsonPrimitive() ? o.get("id").getAsInt() : -1;
@@ -471,7 +495,7 @@ public final class GatewayClient {
                 String msg = d.has("message") ? d.get("message").getAsString() : "";
                 boolean fatal = d.has("fatal") && d.get("fatal").getAsBoolean();
                 if (fatal) core.log().error("[Ember Link] Ember error " + code + ": " + msg);
-                else if (!code.equals("rate_limited")) core.log().warn("[Ember Link] Ember says " + code + ": " + msg);
+                else if (!code.equals("rate_limited")) core.log().warn("[Ember Link] Ember says " + code + ": " + msg + (d.has("op") ? " (" + d.get("op").getAsString() + ")" : ""));
                 break;
             }
             default:

@@ -3,9 +3,9 @@
   "id": "bonfire-link",
   "version": "${version}",
   "name": "Ember Link",
-  "description": "Connects this server to Ember (Velora or a self-hosted Ember instance): chat, events, live status and console. Server-side only.",
+  "description": "Connects this server to Ember: chat, events, live status and console. Server-side only.",
   "authors": ["Ikelene"],
-  "contact": {"homepage": "https://velora.ikelene.net/chat"},
+  "contact": {"homepage": "https://ember.nookara.cc"},
   "license": "All-Rights-Reserved",
   "environment": "server",
   "entrypoints": {

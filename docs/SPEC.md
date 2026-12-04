@@ -1,5 +1,7 @@
 # Ember Link: Minecraft to Ember integration (spec v1)
 
+> **Since 0.3 the wire protocol and everything about how channels look is [ember-server PROTOCOL.md](https://github.com/Nookara-Project/ember-server/blob/main/PROTOCOL.md) section 18** (plugin gateway v2, dynamic UI). What this file says about the game gateway, Velora's side, `game` channels and the website is history; the Minecraft side (proxy and backends, commands, chat formats, hiding addresses) still holds.
+
 Status: implemented in 0.1.0, with the 0.1.1 backend-console amendment below.
 
 ## 0.1.1 backend-console amendment

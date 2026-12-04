@@ -2,7 +2,6 @@ package net.ikelene.bonfire.core;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -13,7 +12,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -36,9 +34,9 @@ public final class BonfireCore {
     private GatewayClient gateway;
     private BackendBridge backend;
 
-    private volatile boolean relayChat = true;
-    private volatile boolean relayEvents = true;
-    private volatile boolean consoleStream;
+    private final Channels channels = new Channels(this);
+    private volatile StatusSnapshot status = new StatusSnapshot();
+    private volatile JsonObject told;
     private volatile JsonObject linked;
     private volatile String pairingTag;
     private volatile boolean everReady;
@@ -114,16 +112,13 @@ public final class BonfireCore {
         return pairingTag != null ? pairingTag : identity != null ? identity.pairingTag() : "?";
     }
 
-    boolean relayChat() {
-        return relayChat;
+    Channels channels() {
+        return channels;
     }
 
-    boolean relayEvents() {
-        return relayEvents;
-    }
-
-    boolean consoleStream() {
-        return consoleStream;
+    /** Someone has the console in a channel, so its lines go to Ember. */
+    void consoleWanted(boolean yes) {
+        capture.setActive(yes && config.consoleEnabled());
     }
 
     public void init() {
@@ -154,10 +149,9 @@ public final class BonfireCore {
 
     public void stop() {
         if (gateway != null) {
-            if (gateway.isReady() && platform.mode() != Mode.PROXIED) {
-                JsonObject d = new JsonObject();
-                d.addProperty("kind", "server_stop");
-                gateway.send("event", d);
+            if (gateway.isReady()) {
+                serverEvent("server_stop", null);
+                gateway.send("offline", new JsonObject());
             }
             gateway.stop();
         }
@@ -175,8 +169,8 @@ public final class BonfireCore {
         }
     }
 
-    String switchServer(String value) throws java.io.IOException {
-        String base = config.saveServer(platform.dataDir(), value, log());
+    void switchServer(String value) throws java.io.IOException {
+        config.saveServer(platform.dataDir(), value, log());
         linked = null;
         everReady = false;
         bannerShown = false;
@@ -188,7 +182,6 @@ public final class BonfireCore {
                 gateway.reconnectNow();
             });
         }
-        return base;
     }
 
     void regenerateIdentity() {
@@ -251,29 +244,49 @@ public final class BonfireCore {
     }
 
     JsonObject buildIdentify(String nonce) {
-        JsonObject d = new JsonObject();
-        d.addProperty("v", 1);
+        JsonObject d = info();
+        told = d.deepCopy();
+        d.addProperty("v", 2);
         d.addProperty("key", identity.publicKeyB64());
         d.addProperty("sig", identity.signHandshake(nonce));
-        d.addProperty("iid", identity.iid());
-        d.addProperty("platform", platform.platformId());
-        d.addProperty("software", Text.clamp(platform.software(), 80));
-        d.addProperty("mc_version", Text.clamp(platform.mcVersion(), 40));
-        d.addProperty("mod_version", Text.clamp(platform.modVersion(), 20));
-        d.addProperty("listing", config.listing());
-        d.add("motd", GSON.toJsonTree(motd));
         if (iconSha != null) d.addProperty("icon_sha256", iconSha);
-        else d.add("icon_sha256", com.google.gson.JsonNull.INSTANCE);
-        d.addProperty("max_players", maxPlayers);
-        d.addProperty("online_mode", onlineMode);
-        d.addProperty("public_address", config.publicAddress());
-        JsonObject f = new JsonObject();
-        f.addProperty("chat", platform.mode() != Mode.PROXIED && config.chatEnabled());
-        f.addProperty("events", platform.mode() != Mode.PROXIED && config.eventsEnabled());
-        f.addProperty("console", config.consoleEnabled() && capture.available());
-        f.addProperty("console_exec", config.consoleExecEnabled());
-        d.add("features", f);
         return d;
+    }
+
+    /** What Ember shows about this server in its lists. */
+    private JsonObject info() {
+        JsonObject app = new JsonObject();
+        app.addProperty("id", "minecraft");
+        app.addProperty("name", "Minecraft");
+        app.addProperty("icon", "pickaxe");
+        app.addProperty("version", Text.clamp(platform.modVersion(), 20));
+        JsonObject d = new JsonObject();
+        d.add("app", app);
+        d.addProperty("name", serverName());
+        d.addProperty("about", Text.clamp((platform.mode() == Mode.PROXIED ? "Behind a proxy, " : "") + platform.software() + " " + platform.mcVersion(), 200));
+        d.addProperty("listing", config.listing());
+        return d;
+    }
+
+    /** The first line of its MOTD. */
+    String serverName() {
+        String s = Segments.plain(motd).strip().split("\\R", 2)[0].replaceAll("\\s+", " ").trim();
+        return s.isEmpty() ? "Minecraft server" : Text.clamp(s, 80);
+    }
+
+    Views.Facts facts() {
+        Views.Facts f = new Views.Facts();
+        f.mode = platform.mode();
+        f.platform = platform.platformId();
+        f.version = platform.mcVersion();
+        f.address = config.publicAddress();
+        f.startedAt = startedAt;
+        f.chat = config.chatEnabled();
+        f.events = config.eventsEnabled();
+        f.console = config.consoleEnabled() && capture.available();
+        f.exec = config.consoleExecEnabled();
+        f.status = status;
+        return f;
     }
 
     void onReady(JsonObject d) {
@@ -288,7 +301,6 @@ public final class BonfireCore {
         boolean changed = !everReady || (linked == null) != (newLinked == null);
         linked = newLinked;
         everReady = true;
-        applyConfig(d);
         if (d.has("icon_needed") && d.get("icon_needed").getAsBoolean() && iconPng != null) {
             JsonObject icon = new JsonObject();
             icon.addProperty("png", Base64.getEncoder().encodeToString(iconPng));
@@ -300,6 +312,7 @@ public final class BonfireCore {
         } else {
             log().info("[Ember Link] Reconnected to Ember.");
         }
+        channels.ready(d);
         collectStatus(true);
     }
 
@@ -308,36 +321,14 @@ public final class BonfireCore {
         String what = platform.mode() == Mode.PROXIED ? "backend console" : "server";
         if (l == null) {
             log().info("[Ember Link] Connected to " + config.serverLabel() + ". Pairing tag: " + pairingTag());
-            if (!config.selfHosted()) {
-                log().info("[Ember Link] Not linked yet. In Ember, add a \"Game server\" channel and pick this " + what + ".");
-            } else {
-                log().info("[Ember Link] Waiting for an admin to pick this " + what + " under Connected game servers"
-                        + " (or add a \"Game server\" channel), or run `ember link <code>`.");
-            }
+            log().info("[Ember Link] Not linked yet. In Ember, make a channel of the type Dynamic and pick this " + what + " there"
+                    + " (the pairing tag is next to it), or make a link code there and run `ember link <code>`.");
         } else {
             log().info("[Ember Link] Linked to " + str(l, "server_name") + " on " + config.serverLabel() + ".");
         }
     }
 
-    void onConfig(JsonObject d) {
-        applyConfig(d);
-    }
-
-    private void applyConfig(JsonObject d) {
-        JsonElement r = d.get("relay");
-        if (r != null && r.isJsonObject()) {
-            JsonObject ro = r.getAsJsonObject();
-            if (ro.has("chat")) relayChat = ro.get("chat").getAsBoolean();
-            if (ro.has("events")) relayEvents = ro.get("events").getAsBoolean();
-        }
-        if (d.has("console_stream")) {
-            consoleStream = d.get("console_stream").getAsBoolean();
-            capture.setActive(consoleStream && config.consoleEnabled());
-        }
-    }
-
     void onDisconnected() {
-        consoleStream = false;
         capture.setActive(false);
         log().warn("[Ember Link] Lost the connection to Ember, reconnecting...");
     }
@@ -350,10 +341,11 @@ public final class BonfireCore {
 
     void onUnlinked(JsonObject d) {
         linked = null;
+        channels.clear();
         String by = str(d, "by");
         String user = str(d, "username");
         log().info("[Ember Link] Unlinked from Ember" + (user != null ? " by " + user : "")
-                + ("console".equals(by) ? " (from the console)" : "bonfire".equals(by) ? " (from Ember)" : "")
+                + ("console".equals(by) ? " (from the console)" : "ember".equals(by) ? " (from Ember)" : "")
                 + ". Still running as unclaimed. Pairing tag: " + pairingTag());
     }
 
@@ -365,10 +357,11 @@ public final class BonfireCore {
         if (platform.mode() == Mode.PROXIED || !config.chatEnabled()) return;
         BonfireChat m;
         try {
-            m = GSON.fromJson(d, BonfireChat.class);
+            m = channels.toGame(d);
         } catch (Exception e) {
             return;
         }
+        if (m == null) return;
         List<List<Segment>> lines = ChatFormatter.format(config.chatFormat(), m);
         platform.runSync(() -> {
             try {
@@ -377,64 +370,6 @@ public final class BonfireCore {
                 log().error("[Ember Link] Could not show an Ember message", t);
             }
         });
-    }
-
-    void onConsoleExec(JsonObject d) {
-        String req = str(d, "req");
-        String cmd = str(d, "command");
-        if (req == null) return;
-        if (!config.consoleExecEnabled()) {
-            sendResult(req, CommandResult.fail("console_disabled", List.of("Running commands from Ember is turned off in Ember Link's config.")));
-            return;
-        }
-        if (cmd == null || cmd.isBlank()) {
-            sendResult(req, CommandResult.fail("error", List.of("Empty command")));
-            return;
-        }
-        if (cmd.startsWith("/")) cmd = cmd.substring(1);
-        String by = str(d, "by");
-        log().info("[Ember Link] " + (by != null ? by : "Ember") + " ran: " + cmd);
-        CompletableFuture<CommandResult> f;
-        try {
-            f = platform.runConsoleCommand(cmd);
-        } catch (Throwable t) {
-            f = CompletableFuture.completedFuture(CommandResult.fail("error", List.of(String.valueOf(t))));
-        }
-        f.orTimeout(10, TimeUnit.SECONDS).whenComplete((res, ex) -> {
-            if (ex != null) {
-                Throwable c = ex.getCause() != null ? ex.getCause() : ex;
-                if (c instanceof java.util.concurrent.TimeoutException) sendResult(req, CommandResult.fail("timeout", List.of()));
-                else sendResult(req, CommandResult.fail("error", List.of(String.valueOf(c))));
-            } else {
-                sendResult(req, res);
-            }
-        });
-    }
-
-    private void sendResult(String req, CommandResult r) {
-        JsonObject d = new JsonObject();
-        d.addProperty("req", req);
-        d.addProperty("ok", r.ok);
-        JsonArray out = new JsonArray();
-        boolean truncated = false;
-        int n = 0;
-        for (String raw : r.output) {
-            for (String line : (raw == null ? "" : raw).split("\n", -1)) {
-                if (n >= 100) {
-                    truncated = true;
-                    break;
-                }
-                String clean = Text.cleanLogLine(line);
-                if (config.redactIps()) clean = Text.redactIps(clean);
-                if (clean.length() > 2000) truncated = true;
-                out.add(Text.clamp(clean, 2000));
-                n++;
-            }
-        }
-        d.add("output", out);
-        d.addProperty("truncated", truncated);
-        if (!r.ok && r.error != null) d.addProperty("error", r.error);
-        sendFrame("console.result", d);
     }
 
     void sendFrame(String op, JsonObject d) {
@@ -446,45 +381,36 @@ public final class BonfireCore {
     }
 
     public void chat(UUID uuid, String name, String display, String text, String server, boolean bedrock) {
-        if (platform.mode() == Mode.PROXIED || gateway == null || !config.chatEnabled() || (everReady && !relayChat)) return;
-        String clean = Text.cleanChat(text);
-        if (clean.isBlank()) return;
-        JsonObject d = new JsonObject();
-        d.addProperty("uuid", uuid.toString());
-        d.addProperty("name", Text.clamp(name, 32));
-        if (display != null) d.addProperty("display", Text.clamp(display, 80));
-        d.addProperty("text", clean);
-        if (server != null) d.addProperty("server", Text.clamp(server, 40));
-        d.addProperty("bedrock", bedrock);
-        String skin = skins.of(uuid);
-        if (skin != null) d.addProperty("skin", skin);
-        gateway.send("chat", d);
+        if (platform.mode() == Mode.PROXIED || gateway == null || !config.chatEnabled()) return;
+        String clean = Text.cleanChat(text).trim();
+        if (clean.isEmpty()) return;
+        Channels.Post p = by(uuid, name, display, server, bedrock);
+        p.text = clean;
+        channels.post(p);
     }
 
     public void playerEvent(String kind, UUID uuid, String name, String display, String server, String from, String text, JsonObject advancement) {
-        if (platform.mode() == Mode.PROXIED || gateway == null || !config.eventsEnabled() || (everReady && !relayEvents)) return;
-        JsonObject d = new JsonObject();
-        d.addProperty("kind", kind);
-        if (uuid != null) d.addProperty("uuid", uuid.toString());
-        if (name != null) d.addProperty("name", Text.clamp(name, 32));
-        if (display != null) d.addProperty("display", Text.clamp(display, 80));
-        if (server != null) d.addProperty("server", Text.clamp(server, 40));
-        if (from != null) d.addProperty("from", Text.clamp(from, 40));
-        if (text != null) d.addProperty("text", Text.clamp(Text.stripSection(text), 512));
-        if (advancement != null) d.add("advancement", advancement);
-        String skin = skins.of(uuid);
-        if (skin != null) d.addProperty("skin", skin);
-        gateway.send("event", d);
+        if (platform.mode() == Mode.PROXIED || gateway == null || !config.eventsEnabled()) return;
+        Channels.Post p = by(uuid, name, display, server, false);
+        if (Events.player(p, kind, name, server, from, text, advancement)) channels.post(p);
         if (kind.equals("join") || kind.equals("leave") || kind.equals("switch")) requestStatus();
     }
 
     public void serverEvent(String kind, String server) {
         if (platform.mode() == Mode.PROXIED || gateway == null || !config.eventsEnabled()) return;
-        JsonObject d = new JsonObject();
-        d.addProperty("kind", kind);
-        if (server != null) d.addProperty("server", Text.clamp(server, 40));
-        gateway.send("event", d);
+        Channels.Post p = new Channels.Post();
+        p.name = serverName();
+        if (Events.server(p, kind, server)) channels.post(p);
         if (kind.startsWith("backend_")) requestStatus();
+    }
+
+    private Channels.Post by(UUID uuid, String name, String display, String server, boolean bedrock) {
+        Channels.Post p = new Channels.Post();
+        p.name = Text.clamp(display != null && !display.isBlank() ? display : name == null ? "Player" : name, 80);
+        String skin = skins.of(uuid); // (Ember makes the head out of the skin itself)
+        p.avatar = skin != null ? skin : Views.head(uuid == null ? null : uuid.toString(), name, bedrock, 64);
+        if (server != null) p.server = Text.clamp(server, 40);
+        return p;
     }
 
     public static JsonObject advancementJson(String id, String title, String description, String frame) {
@@ -506,12 +432,7 @@ public final class BonfireCore {
         cmd = cmd.trim();
         if (cmd.isEmpty()) return;
         cmd = hideLinkCode(cmd);
-        JsonObject d = new JsonObject();
-        d.addProperty("t", System.currentTimeMillis());
-        d.addProperty("source", source);
-        d.addProperty("by", Text.clamp(by, 40));
-        d.addProperty("command", Text.clamp(cmd, 1000));
-        gateway.send("console.command", d);
+        channels.localCommand(source, by, cmd);
     }
 
     public void requestStatus() {
@@ -533,12 +454,17 @@ public final class BonfireCore {
                 return;
             }
             s.uptime_s = (System.currentTimeMillis() - startedAt) / 1000;
-            if (s.motd == null) s.motd = motd;
-            else s.motd = Segments.clampMotd(s.motd);
+            s.motd = s.motd == null ? motd : Segments.clampMotd(s.motd);
             if (s.players.list != null && s.players.list.size() > 100) s.players.list = new ArrayList<>(s.players.list.subList(0, 100));
-            JsonObject d = GSON.toJsonTree(s).getAsJsonObject();
+            status = s;
             sched.execute(() -> {
-                if (gateway.isReady()) gateway.send("status", d);
+                if (!gateway.isReady()) return;
+                JsonObject now = info();
+                if (!now.equals(told)) {
+                    told = now;
+                    gateway.send("info.update", now);
+                }
+                channels.drawAll();
             });
         });
     }
@@ -565,10 +491,10 @@ public final class BonfireCore {
         }
         out.add("Ember: " + config.serverLabel());
         JsonObject l = linked;
-        out.add("Linked: " + (l == null ? (everReady ? (config.selfHosted() ? "no (waiting for an admin to pick this server)" : "no") : "unknown (not connected yet)") : str(l, "server_name") + (str(l, "linked_by") != null ? " (by " + str(l, "linked_by") + ")" : "")));
+        out.add("Linked: " + (l == null ? (everReady ? "no (pick this server in a Dynamic channel)" : "unknown (not connected yet)") : str(l, "server_name") + (str(l, "linked_by") != null ? " (by " + str(l, "linked_by") + ")" : "")));
         if (identity != null) out.add("Instance: " + identity.iid() + "   Pairing tag: " + pairingTag());
-        out.add("Listing: " + config.listing() + "   Relay chat: " + relayChat + "   Relay events: " + relayEvents);
-        out.add("Console stream: " + consoleStream + "   Console exec: " + (config.consoleExecEnabled() ? "enabled" : "disabled"));
+        out.add("Listing: " + config.listing() + "   Synced chat: " + (channels.any(ChannelState.CHAT) ? "yes" : "no channel uses it"));
+        out.add("Console in Ember: " + (channels.any(ChannelState.CONSOLE) ? "yes" : "no channel uses it") + "   Running commands: " + (config.consoleExecEnabled() ? "enabled" : "disabled"));
         return out;
     }
 }

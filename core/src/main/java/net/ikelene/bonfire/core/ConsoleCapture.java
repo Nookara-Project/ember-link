@@ -60,15 +60,14 @@ public final class ConsoleCapture {
         if (threadName != null && threadName.startsWith("bonfire-gw")) return;
         if (logger != null && logger.startsWith("net.ikelene.bonfire.gateway")) return;
         String clean = Text.cleanLogLine(msg);
+        if (clean.startsWith("[Ember Link] ") && clean.contains(" ran: ")) return; // (it has a line of its own there)
         if (core.config().redactIps()) clean = Text.redactIps(clean);
-        String shortLogger = logger == null ? "" : logger;
-        int dot = shortLogger.lastIndexOf('.');
-        if (dot >= 0 && dot < shortLogger.length() - 1) shortLogger = shortLogger.substring(dot + 1);
         JsonObject line = new JsonObject();
         line.addProperty("t", t);
-        line.addProperty("level", level);
-        line.addProperty("logger", Text.clamp(shortLogger, 60));
-        line.addProperty("msg", Text.clamp(clean, 2000));
+        line.addProperty("label", level);
+        String tone = level.equals("WARN") ? "warning" : level.equals("ERROR") || level.equals("FATAL") ? "danger" : level.equals("INFO") ? null : "muted";
+        if (tone != null) line.addProperty("tone", tone);
+        line.addProperty("text", Text.clamp(clean, 2000));
         if (size.get() > 2000) return;
         queue.add(line);
         size.incrementAndGet();
@@ -87,7 +86,7 @@ public final class ConsoleCapture {
                 int chars = 0;
                 JsonObject l;
                 while (lines.size() < MAX_LINES_PER_BATCH && (l = queue.peek()) != null) {
-                    int len = l.get("msg").getAsString().length() + 80;
+                    int len = l.get("text").getAsString().length() + 80;
                     if (lines.size() > 0 && chars + len > MAX_BATCH_CHARS) break;
                     queue.poll();
                     size.decrementAndGet();
@@ -95,8 +94,9 @@ public final class ConsoleCapture {
                     chars += len;
                 }
                 JsonObject d = new JsonObject();
+                d.addProperty("id", "console");
                 d.add("lines", lines);
-                core.sendFrame("console.log", d);
+                core.sendFrame("log.append", d);
             }
         } catch (Throwable ignored) {
         }

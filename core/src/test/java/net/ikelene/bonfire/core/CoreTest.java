@@ -176,12 +176,13 @@ class CoreTest {
     void selfHostedServerUrls() {
         assertNull(Config.gatewayFor(""));
         assertNull(Config.gatewayFor("velora"));
+        assertNull(Config.gatewayFor("https://chat.nookara.cc"));
         assertNull(Config.gatewayFor("https://velora.ikelene.net/chat"));
-        assertEquals("wss://chat.example.com/game-gateway", Config.gatewayFor("https://chat.example.com"));
-        assertEquals("wss://chat.example.com/game-gateway", Config.gatewayFor("chat.example.com/"));
-        assertEquals("wss://chat.example.com/game-gateway", Config.gatewayFor("wss://Chat.Example.com/game-gateway"));
-        assertEquals("ws://192.168.1.5:4100/game-gateway", Config.gatewayFor("http://192.168.1.5:4100"));
-        assertEquals("wss://example.com/bonfire/game-gateway", Config.gatewayFor("https://example.com/bonfire/"));
+        assertEquals("wss://chat.example.com/plugin-gateway", Config.gatewayFor("https://chat.example.com"));
+        assertEquals("wss://chat.example.com/plugin-gateway", Config.gatewayFor("chat.example.com/"));
+        assertEquals("wss://chat.example.com/plugin-gateway", Config.gatewayFor("wss://Chat.Example.com/game-gateway"));
+        assertEquals("ws://192.168.1.5:4100/plugin-gateway", Config.gatewayFor("http://192.168.1.5:4100"));
+        assertEquals("wss://example.com/bonfire/plugin-gateway", Config.gatewayFor("https://example.com/bonfire/"));
         assertThrows(IllegalArgumentException.class, () -> Config.gatewayFor("ftp://example.com"));
         assertThrows(IllegalArgumentException.class, () -> Config.gatewayFor("https://example.com/?x=1"));
         assertThrows(IllegalArgumentException.class, () -> Config.gatewayFor("https://user:pw@example.com"));
@@ -198,31 +199,28 @@ class CoreTest {
         };
         Config c = new Config();
         c.load(dir, log);
-        assertEquals(Config.VELORA_GATEWAY + "?v=1", c.gatewayUrl());
-        assertFalse(c.selfHosted());
+        assertEquals(Config.DEFAULT_GATEWAY + "?v=2", c.gatewayUrl());
 
         Path f = dir.resolve(Config.FILE);
         Files.writeString(f, Files.readString(f).replace("listing=public", "listing=private"));
         assertEquals("https://chat.example.com", c.saveServer(dir, "chat.example.com", log));
-        assertEquals("wss://chat.example.com/game-gateway?v=1", c.gatewayUrl());
+        assertEquals("wss://chat.example.com/plugin-gateway?v=2", c.gatewayUrl());
         assertEquals("chat.example.com", c.serverLabel());
         assertEquals("private", c.listing());
-        assertTrue(c.selfHosted());
 
         Files.writeString(f, "gateway-url=wss://velora.ikelene.net/chat/game-gateway\nlisting=private\n");
         c.load(dir, log);
         c.saveServer(dir, "http://localhost:4100", log);
-        assertEquals("ws://localhost:4100/game-gateway?v=1", c.gatewayUrl());
+        assertEquals("ws://localhost:4100/plugin-gateway?v=2", c.gatewayUrl());
         assertEquals(1, Files.readAllLines(f).stream().filter(l -> l.startsWith("server=")).count());
 
         assertNull(c.saveServer(dir, "velora", log));
-        assertEquals(Config.VELORA_GATEWAY + "?v=1", c.gatewayUrl());
+        assertEquals(Config.DEFAULT_GATEWAY + "?v=2", c.gatewayUrl());
         assertEquals("private", c.listing());
 
         Files.writeString(f, "server=ftp://nope\n");
         c.load(dir, log);
         assertThrows(IllegalArgumentException.class, c::gatewayUrl);
-        assertTrue(c.selfHosted());
     }
 
     @Test
@@ -242,6 +240,15 @@ class CoreTest {
         assertEquals(url, Skins.fromTexturesProperty(Base64.getEncoder().encodeToString(("{\"textures\":{\"SKIN\":{\"url\":\"" + url.replace("https", "http") + "\"}}}").getBytes(StandardCharsets.UTF_8))));
         s.note(id, "https://evil.example/texture/0a1b2c3d4e5f60718293a4b5c6d7e8f9");
         assertNull(s.of(id));
+    }
+
+    @Test
+    void anOwnGatewayUrlMovesToTheNewPath() throws Exception {
+        Path dir = Files.createTempDirectory("bonfire-cfg");
+        Files.writeString(dir.resolve(Config.FILE), "gateway-url=wss://x.example/chat/game-gateway?v=1\n");
+        Config c = new Config();
+        c.load(dir, null);
+        assertEquals("wss://x.example/chat/plugin-gateway?v=2", c.gatewayUrl());
     }
 
     @Test
